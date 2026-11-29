@@ -1,0 +1,211 @@
+Session and service contract review
+===================================
+
+Status: design for future implementation, not an existing API. This review
+changes no Java model, GUI behavior, or project file format. Implement the
+shared service and embedded MCP adapter in #4 first; build the CLI in #2
+after that workflow is established, using the same service and contracts:
+https://github.com/RATDevs/Rocket-Analysis-Tool/issues/4
+https://github.com/RATDevs/Rocket-Analysis-Tool/issues/2
+
+Current behavior and constraints
+--------------------------------
+
+* MainController creates a ProjectController per tab. A new Project has
+  ProjectData, an Earth Planet, a null rocket and a placeholder calculator.
+  GUI controllers install a rocket and calculator, and SettingController
+  loads the working-directory config even when opening a saved project.
+  Loading creates another tab; closing a tab is not a durable session close.
+  See Project, MainController, ProjectController and the panel controllers.
+* ProjectData, Rocket, Planet and calculator are mutable. UI listeners do
+  some parsing and output-iteration ordering/duplicate checks, but there is
+  no complete domain validation before running; setters accept bad values.
+  GUI-created defaults therefore cannot be assumed in a headless Project.
+* Project.doCalculation starts a raw thread. CalculateController disables
+  inputs and polls the calculator's non-volatile finished flag; exceptions
+  can leave it waiting indefinitely. There is no stop operation, shared
+  concurrency control, or reliable state/error signal. Both calculators
+  mutate runtime state and rocket stages during a run. A service must not
+  expose this mutable graph to callers or reuse a running calculator.
+* CalculationResult exposes a mutable list of CalculationStepResult. The
+  GUI derives tables, plots and maps from it and writes LastRun files.
+  Range and duration assume at least one step; max methods initialize with
+  Double.MIN_VALUE and are not correct for all non-positive values. The
+  existing CSV adapter closes its writer inside the loop and is not a
+  suitable external export contract. Neither GUI formatting nor localized
+  strings should define machine-readable output.
+* ProjectObjectIOAdapter writes and reads the whole Project using Java
+  serialization. The serializable graph includes calculator and results;
+  classes use generated serialVersionUIDs. GUI reconstruction replaces the
+  saved calculator and reloads settings, so saved results/settings are not
+  necessarily restored as a usable session. IO failures can be swallowed or
+  printed. Native deserialization is unsafe for untrusted input.
+
+Boundary and identity
+---------------------
+
+Introduce a headless application service above Project, calculators and IO;
+MCP and CLI are transport adapters and must not invoke Swing controllers or
+duplicate simulation logic. GUI integration should call the same service
+when migrated, marshal UI changes to the Swing event dispatch thread, and
+retain existing tab, input, and LastRun behavior. No GUI migration is needed
+for this review. Service DTOs are immutable copies, not serialized domain
+objects. Only one owner may mutate a session at a time; validation and
+updates are atomic. A run uses an isolated snapshot of its inputs and a fresh
+calculator, with results published only after successful completion.
+
+A session is distinct from a project file: generate an opaque UUID on create
+or load, return it as sessionId, and never derive it from a name, path, tab
+index, or serialized Project. The ID is stable for the lifetime of the
+service process; loading the same file twice creates two independent IDs.
+List includes only sessions owned by that service instance; closing the
+process invalidates its IDs. No ID or state is added to Project serialization.
+MCP stdio clients must keep the process alive for multi-call workflows.
+
+This process-local decision does NOT make separate CLI invocations share
+sessions. Before #2 claims cross-invocation commands work, it must implement
+a shared, durable workspace with process-safe locking and atomic updates, or
+agree on a persistent service transport. The workspace must retain IDs,
+inputs, state and completed results across invocations, coordinate a running
+process and a stop request, and mark abandoned runs failed on recovery.
+It must not silently reinterpret an expired process-local ID. This is #2
+work, not a new daemon or persistence-format change in this review.
+
+Version 1 DTO and operation contract
+------------------------------------
+
+The following is the target wire contract for #4 and #2, not implemented
+schemas. Objects use the exact camelCase names below; reject unknown fields,
+wrong types, non-finite numbers and explicit null except where stated.
+Optional fields are omitted, not null. Numeric values are JSON numbers;
+integers are non-negative JSON integers. Every response is one of:
+
+  {"contractVersion":1,"ok":true,"data":<operation response>}
+  {"contractVersion":1,"ok":false,"error":{
+    "category":"validation_error|domain_error|internal_error",
+    "code":"stable_snake_case","message":"human-readable",
+    "details":[{"field":"JSON path","message":"human-readable"}]}}
+
+details is optional; field paths identify invalid request fields, not Java
+members. Category and code are stable, message is informational and must not
+contain stack traces, secrets, or absolute paths unless supplied by the user.
+MCP returns this object as structured content with a short summary; CLI JSON
+prints only the envelope to stdout, diagnostics to stderr. CLI exit codes:
+0 success, 2 validation_error, 3 domain_error, 1 internal_error.
+
+SessionView = {sessionId, state, parameters, hasRocket, hasResults}. State is one of
+ready, running, stopping, completed, failed, cancelled. ready means an input
+graph exists, not necessarily that it passes run validation. Parameters =
+{calculator, timeStepSeconds, startTimeSeconds, cancelTimeSeconds,
+ outputIntervals, startLongitudeDegrees, startLatitudeDegrees,
+ ellipsoidHeightMeters, startHeightMeters, initialSpeedMetersPerSecond,
+ initialAlphaDegrees, initialDirectionDegrees}.
+calculator is "runge_kutta_4" or "forward_euler"; outputIntervals is a
+non-empty array of {timeSeconds, intervalSeconds}, strictly increasing by
+time. Values map to ProjectData and calculator selection, with degrees
+converted at the boundary. The service must not set the redundant
+lambda0/phi0 separately from start longitude/latitude.
+
+Operations (all sessionId arguments are required UUID strings):
+
+* session_create: {} -> SessionView. Construct documented ProjectData
+  defaults, Earth, Runge-Kutta and no rocket; do not load mutable GUI config.
+* session_load: {path} -> SessionView. Load a trusted legacy project file
+  into a new independent session; do not overwrite or implicitly save it.
+  Validate the graph before use and treat unusable input as an error. For
+  non-legacy rocket input, update accepts a rocket XML file as below.
+* session_list: {} -> {sessions:[SessionView,...]}, in creation order.
+* session_show: {sessionId} -> SessionView.
+* session_update_parameters: {sessionId, parameters} -> SessionView.
+  parameters is a non-empty partial Parameters object and may additionally
+  include rocketXmlPath (a non-empty path to an existing local rocket XML).
+  Replace a supplied outputIntervals list as a whole; unspecified fields
+  remain unchanged. Validate and parse all supplied values and applicable
+  cross-field constraints before committing any update; a missing rocket is
+  allowed until run. XML parsing must disable external
+  entities and DTDs. The service, not an adapter, handles file IO and errors.
+* simulation_run: {sessionId} -> SessionView. Validate the complete graph,
+  start asynchronously and return running. No run may overlap another run
+  for that session. Discard old results on acceptance, including on failure.
+* simulation_stop: {sessionId} -> SessionView. Only running permits stop;
+  return stopping once cancellation is requested. Cancellation is cooperative,
+  with checks in both calculator loops; do not report cancelled until the
+  worker has exited. A worker that finishes before the request is accepted
+  remains completed. Repeated stop in stopping is a state error.
+* results_get: {sessionId, offset, limit} -> {sessionId, total, offset,
+  steps:[Step,...]}. offset defaults to 0; limit defaults to 1000 and is in
+  1..10000. offset may equal total (empty page), but not exceed it. Pages
+  describe the same immutable completed result until an update or run.
+* results_export: {sessionId, format, path, overwrite?} -> {sessionId, format, path,
+  stepCount}. format is "json" or "csv"; JSON contains contractVersion,
+  sessionId and the complete steps array; CSV has a header with the Step
+  fields in the order below and one unlocalized, UTF-8 row per step.
+  Export must either replace the destination completely or leave it unchanged
+  on failure. Paths refer to the local service host; no overwrite is implicit
+  without an explicit overwrite:true option (default false).
+
+Step = {timeSeconds, massKg, groundDistanceMeters, longitudeDegrees,
+latitudeDegrees, heightMeters, thrustNewtons, mach, thetaDegrees,
+alphaDegrees, gammaDegrees, speedKX, speedKY, speedKZ, positionEX,
+positionEY, positionEZ, positionIX, positionIY, positionIZ, surfaceEX,
+surfaceEY, surfaceEZ, fuelMassFlowKgPerSecond}. Speed components are m/s;
+position and surface components are meters. Values are mapped from
+CalculationStepResult, preserving the existing WGS84 and frame conventions.
+Do not use rounded GUI strings. Reject non-finite result values as a failed
+run rather than emitting invalid JSON or a partial successful result.
+
+Validation, transitions and failures
+------------------------------------
+
+Validate request shape and field values before state mutation. All numeric
+inputs must be finite; timeStepSeconds and each intervalSeconds must be > 0;
+cancelTimeSeconds must be > startTimeSeconds; latitude is [-90,90] and
+longitude [-180,180]. Validate calculator selection, nonempty rocket stages,
+required models and interpolation tables, usable masses/flow data, and
+finite values and ordering needed by the selected calculator before run.
+Invalid fields produce validation_error / invalid_input with field details.
+Missing or invalid UUID syntax is validation_error / invalid_input; a
+well-formed unknown ID is domain_error / session_not_found.
+
+create/load -> ready; valid update from ready/completed/failed/cancelled ->
+ready and invalidates results; rejected updates leave inputs, state and
+results untouched. run from those states -> running; normal completion ->
+completed, caught exception or invalid output -> failed, accepted stop ->
+stopping -> cancelled after worker exit. Update/run while running or stopping,
+stop outside running, and results operations outside completed return
+domain_error / invalid_state. Completed requires at least one result step.
+Calculation failure does not expose a partially written list. State and
+result publication must have a happens-before relationship, including
+failure and cancellation, and simultaneous requests must be serialized per
+session. Close/cleanup of an active session must first stop and join its
+worker; do not add a close operation until that behavior exists.
+
+Missing/inaccessible files and unsupported or malformed project/rocket
+content are domain_error / io_error or invalid_project; an existing export
+destination without overwrite is domain_error / destination_exists.
+Unexpected faults are internal_error / internal_error. Service exceptions
+must be translated consistently by both adapters. Service tests must cover
+invalid fields, unknown IDs, illegal transitions, concurrent run/stop,
+failure and cancellation, immutable paginated results, export and IO errors.
+
+Compatibility and implementation order
+---------------------------------------
+
+1. In #4 implement the service, DTOs and validation with focused headless
+   tests, then MCP schema/tool tests. Refactor execution to capture failure,
+   provide cancellation and safely publish snapshots; preserve numerical
+   calculation behavior. Do not rely on stdout from calculators: MCP stdio
+   reserves stdout for protocol messages. Keep the existing GUI path intact
+   until equivalent service-backed behavior is tested.
+2. Keep the legacy serialized classes and writer unchanged. Accept only
+   trusted local legacy files; never deserialize arbitrary MCP client bytes.
+   Introduce any safer/versioned persistence separately, with explicit
+   format/version detection, representative old-project fixtures and
+   load/save regression tests. Preserve old reads and offer explicit migration
+   to a new file without overwriting the original; document backward/forward
+   compatibility before changing the default writer. Compute and pin existing
+   serialVersionUIDs before modifying serializable classes, and test the
+   entire serialized graph, not just Project.
+3. Implement #2 after #4, including the cross-process identity/state decision
+   above, deterministic JSON/exit codes, and CLI integration tests. Neither
+   adapter should invent a second validation or result model.
