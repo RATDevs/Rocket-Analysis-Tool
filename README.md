@@ -92,6 +92,60 @@ sources.
 For a step-by-step workflow, tool reference, and troubleshooting, see the
 [MCP adapter user guide](docs/mcp-adapter-guide.txt).
 
+## CLI + MCP Usage Model
+
+MCP is the primary interface for AI agents; the CLI is the companion for CI/CD,
+scripted batch runs and local debugging without an MCP client. Both are thin
+adapters over the same `rat.service.SessionService`, so validation rules, session
+states and error categories (`validation_error`, `domain_error`, `internal_error`)
+are identical. CLI JSON output uses the same `{"contractVersion":1,"ok":...}`
+envelope as the MCP tools and prints only that envelope to stdout (diagnostics go
+to stderr).
+
+Unlike the MCP server, CLI sessions survive between invocations: each session is
+stored in a workspace directory (`--workspace`, `$RAT_CLI_WORKSPACE`, default
+`./.rat-cli`) with per-session file locking. The CLI is available from the built
+JAR as `java -jar target/rocket-analysis-tool.jar <command>` (any arguments select
+CLI mode; no arguments start the GUI) or `java -cp target/rocket-analysis-tool.jar rat.cli.RatCli`.
+
+```text
+rat session create
+rat session list
+rat session show   --session-id <id>
+rat session update --session-id <id> [--calculator forward_euler] [--time-step-seconds 0.01]
+                   [--cancel-time-seconds 5] [--output-interval 0:1 ...] [--rocket-xml-path <file>]
+                   [--parameters '<json>'] (all MCP parameter names have a flag)
+rat simulation run  --session-id <id>
+rat simulation stop --session-id <id>
+rat results get     --session-id <id> [--offset 0] [--limit 1000]
+rat results export  --session-id <id> --format json|csv --out <path> [--overwrite]
+```
+
+Global flags (accepted before or after the subcommand): `--help`, `--version`,
+`--verbose`, `--output json|text` (default `text`), `--workspace <dir>`.
+
+`simulation run` blocks until the simulation ends and returns the completed
+session, so a script can use its exit code directly. If the run failed or was
+cancelled it returns `domain_error` (`simulation_failed` / `simulation_cancelled`).
+`simulation stop` is issued from another process and makes the running process
+cancel. A run whose process disappeared is reported as `failed` on next access.
+
+Exit codes: `0` success, `1` internal_error, `2` validation_error (including bad
+command-line usage), `3` domain_error (for example `session_not_found`,
+`invalid_state`, `destination_exists`, `simulation_failed`).
+
+CI scripting example:
+
+```sh
+set -e
+RAT="java -jar target/rocket-analysis-tool.jar --output json"
+ID=$($RAT session create | jq -r .data.sessionId)
+$RAT session update --session-id "$ID" --rocket-xml-path Rockets/test_rocket1.xml \
+     --calculator forward_euler --time-step-seconds 0.01 --cancel-time-seconds 5 > /dev/null
+$RAT simulation run --session-id "$ID" > /dev/null   # non-zero exit on failure
+$RAT results export --session-id "$ID" --format csv --out results.csv --overwrite
+```
+
 ## Bundled libraries
 
 - `Libs/jmathplotOWN.jar`
