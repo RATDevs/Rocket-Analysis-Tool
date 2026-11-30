@@ -50,6 +50,10 @@ java -jar target/rocket-analysis-tool.jar
 
 The executable JAR includes the language bundles and bundled runtime libraries. Run it with the repository root as the working directory so that mutable files continue to use `config/`, `Rockets/`, and `LastRun/`.
 
+The [session and shared service contract review](docs/session-service-contract.txt)
+records the planned MCP and CLI boundary, lifecycle, and compatibility decisions.
+These interfaces are not implemented yet.
+
 ## Bundled libraries
 
 - `Libs/jmathplotOWN.jar`
