@@ -9,3 +9,4 @@ LastRun/*.kml
 
 /console.txt
 .vscode/settings.json
+/.rat-cli/

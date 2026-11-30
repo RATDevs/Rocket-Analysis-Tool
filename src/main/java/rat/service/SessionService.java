@@ -822,24 +822,24 @@ public final class SessionService {
                 || state.equals("failed") || state.equals("cancelled");
     }
 
-    private static Detail detail(String field, String message) {
+    public static Detail detail(String field, String message) {
         return new Detail(field, message);
     }
 
-    private static ServiceException invalid(List<Detail> details) {
+    public static ServiceException invalid(List<Detail> details) {
         return new ServiceException("validation_error", "invalid_input",
                 "Request contains invalid fields.", details);
     }
 
-    private static ServiceException domain(String code, String message) {
+    public static ServiceException domain(String code, String message) {
         return new ServiceException("domain_error", code, message, List.of());
     }
 
-    private static ServiceException invalidState(String message) {
+    public static ServiceException invalidState(String message) {
         return domain("invalid_state", message);
     }
 
-    private static ServiceException internal() {
+    public static ServiceException internal() {
         return new ServiceException("internal_error", "internal_error",
                 "An unexpected internal error occurred.", List.of());
     }
@@ -978,8 +978,12 @@ public final class SessionService {
         params.put("timeStepSeconds", p.timeStepSeconds());
         params.put("startTimeSeconds", p.startTimeSeconds());
         params.put("cancelTimeSeconds", p.cancelTimeSeconds());
-        params.put("outputIntervals", p.outputIntervals().stream().map(i ->
-                Map.of("timeSeconds", i.timeSeconds(), "intervalSeconds", i.intervalSeconds())).toList());
+        params.put("outputIntervals", p.outputIntervals().stream().map(i -> {
+            Map<String, Object> interval = new LinkedHashMap<>();
+            interval.put("timeSeconds", i.timeSeconds());
+            interval.put("intervalSeconds", i.intervalSeconds());
+            return interval;
+        }).toList());
         params.put("startLongitudeDegrees", p.startLongitudeDegrees());
         params.put("startLatitudeDegrees", p.startLatitudeDegrees());
         params.put("ellipsoidHeightMeters", p.ellipsoidHeightMeters());
