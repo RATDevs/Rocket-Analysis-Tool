@@ -89,6 +89,9 @@ diagnostics go to stderr; stdout is reserved for MCP JSON-RPC messages.
 restrictive Java deserialization filter. Do not load files from untrusted
 sources.
 
+For a step-by-step workflow, tool reference, and troubleshooting, see the
+[MCP adapter user guide](docs/mcp-adapter-guide.txt).
+
 ## Bundled libraries
 
 - `Libs/jmathplotOWN.jar`

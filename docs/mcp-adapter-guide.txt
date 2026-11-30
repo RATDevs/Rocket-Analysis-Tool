@@ -1,0 +1,195 @@
+Embedded MCP adapter: user guide
+================================
+
+The embedded Model Context Protocol (MCP) adapter lets an MCP client create
+and control headless rocket simulation sessions in the Java application.
+The adapter runs as a local child process using standard input and output;
+it is not a network service. The GUI continues to use its own projects.
+
+Setup
+-----
+
+1. Install JDK 21 and Maven. Set JAVA_HOME to the JDK 21 installation.
+2. From the repository root, build the executable JAR:
+
+     mvn clean verify
+
+3. Configure an MCP client to launch the adapter. For VS Code, put the
+   following in .vscode/mcp.json in the repository workspace:
+
+     {
+       "servers": {
+         "rocket-analysis-tool": {
+           "type": "stdio",
+           "command": "java",
+           "args": [
+             "-cp",
+             "${workspaceFolder}/target/rocket-analysis-tool.jar",
+             "rat.service.mcp.EmbeddedMcpStdioAdapter"
+           ],
+           "cwd": "${workspaceFolder}"
+         }
+       }
+     }
+
+   For another MCP client, use the same command, arguments, and working
+   directory in that client's configuration format. Use the actual absolute
+   path to the JAR when the client does not support ${workspaceFolder}.
+4. Start the server using your client's MCP controls and enable its tools.
+   The client handles MCP initialization and tool discovery.
+
+The service can read and write local files accessible to the Java process.
+Review tool calls, especially paths and overwrites, before approving them.
+Only load trusted local legacy project files: Java deserialization is
+filtered, but the filter does not make untrusted project files safe.
+Relative file paths are resolved against the server's working directory,
+not necessarily the client's. The server does not implicitly save sessions.
+
+Example: run a simulation
+-------------------------
+
+The following are tool names and argument objects, not shell commands. Use
+your client's tool interface, or ask its AI assistant to perform the steps.
+The sample rocket path assumes the repository root is the working directory.
+
+1. Call session_create with {}. The response data includes a sessionId UUID,
+   state "ready", hasRocket false, and the default parameters. Copy the
+   returned sessionId for subsequent calls; it is different for each session.
+2. Call session_update_parameters, replacing <session-id> with that UUID:
+
+     {
+       "sessionId": "<session-id>",
+       "parameters": {
+         "rocketXmlPath": "Rockets/test_rocket1.xml",
+         "calculator": "forward_euler",
+         "timeStepSeconds": 0.01,
+         "cancelTimeSeconds": 5
+       }
+     }
+
+   The response should show hasRocket true. This is a partial update;
+   unspecified parameters retain their values.
+3. Call simulation_run with {"sessionId":"<session-id>"}. A successful
+   response reports "running" because the calculation starts asynchronously.
+4. Call session_show with the same sessionId until state is "completed".
+   A run can instead become "failed". To request cancellation while it is
+   running, call simulation_stop with the sessionId; it returns "stopping",
+   followed by "cancelled" after the worker exits. A run that already ended
+   cannot be stopped.
+5. Call results_get with
+   {"sessionId":"<session-id>","offset":0,"limit":1000}. The response data
+   contains sessionId, total, offset, and a steps array. To get another page,
+   increase offset by the number of steps returned, up to total.
+6. To export the entire completed result, call results_export with
+   {"sessionId":"<session-id>","format":"csv","path":"results.csv"}.
+   The parent directory must exist and be writable. Use "json" for JSON
+   export. The destination must not already exist unless "overwrite":true is
+   explicitly supplied. Check the returned path and stepCount.
+
+Session IDs and results exist only in the current adapter process. Keep that
+process alive throughout the workflow; restarting it invalidates its IDs.
+Loading the same project twice creates independent sessions. Updating inputs
+or starting another accepted run discards the previous results. Failed and
+cancelled runs do not expose partial results.
+
+Tool reference
+--------------
+
+All sessionId values are UUID strings returned by create or load.
+
+  session_create             {} -> new session with default parameters.
+  session_load               {"path":"..."} -> new session from a trusted
+                             local legacy serialized project file.
+  session_list               {} -> {"sessions":[...]} in creation order.
+  session_show               {"sessionId":"..."} -> current session view.
+  session_update_parameters  {"sessionId":"...","parameters":{...}} ->
+                             updated session view; parameters cannot be empty.
+  simulation_run             {"sessionId":"..."} -> start asynchronously.
+  simulation_stop            {"sessionId":"..."} -> request cancellation.
+  results_get                {"sessionId":"...","offset":0,"limit":1000} ->
+                             a page of completed results. Offset and limit
+                             are optional; defaults are 0 and 1000. Limit is
+                             1 through 10000; offset may equal total.
+  results_export             {"sessionId":"...","format":"json" or "csv",
+                              "path":"...","overwrite":false} -> export
+                             metadata. overwrite is optional and defaults
+                             to false.
+
+A session view contains sessionId, state, parameters, hasRocket, and
+hasResults. States are ready, running, stopping, completed, failed, and
+cancelled. A ready session is not necessarily ready to run: it needs a valid
+rocket and complete input data. Update or run is not allowed during running
+or stopping, and results are available only in completed state.
+
+Parameters for session_update_parameters:
+
+  calculator                    "runge_kutta_4" or "forward_euler"
+  timeStepSeconds               calculation step size, greater than zero
+  startTimeSeconds              initial simulation time
+  cancelTimeSeconds             greater than startTimeSeconds
+  outputIntervals               nonempty array of {timeSeconds,
+                                intervalSeconds}; intervalSeconds must be
+                                positive and times strictly increasing
+  startLongitudeDegrees         -180 through 180
+  startLatitudeDegrees          -90 through 90
+  ellipsoidHeightMeters         height above the ellipsoid
+  startHeightMeters             initial height above the start location
+  initialSpeedMetersPerSecond   initial speed
+  initialAlphaDegrees           initial angle of attack
+  initialDirectionDegrees       initial direction, degrees from true north
+  rocketXmlPath                 local rocket XML file to load
+
+Numbers must be finite. outputIntervals replaces the whole existing list
+rather than appending. The adapter rejects unknown fields, wrong types and
+explicit null values. Discover the complete input and output JSON Schemas
+with tools/list; the detailed session and result field contract is described
+in session-service-contract.txt in this directory.
+
+Responses and troubleshooting
+-----------------------------
+
+Each MCP tool result has a short text summary and structuredContent:
+
+  {"contractVersion":1,"ok":true,"data":{...}}
+  {"contractVersion":1,"ok":false,"error":{
+    "category":"validation_error","code":"invalid_input","message":"...",
+    "details":[{"field":"...","message":"..."}]}}
+
+Tool failures also set isError to true. Categories are validation_error
+(invalid arguments), domain_error (for example session_not_found,
+invalid_state, io_error, invalid_project or destination_exists), and
+internal_error. Examine error.details for invalid fields. A malformed MCP
+request can instead produce a JSON-RPC error outside the tool envelope.
+
+* If the client cannot start the server, check JDK 21, the built JAR path,
+  the client's working directory, and its stderr logs.
+* If a session ID is not found, check that it came from this still-running
+  server process. A restarted server does not restore prior sessions.
+* If a run is rejected, select a valid rocket XML file and check the input
+  values. A newly created session does not contain a rocket.
+* If results are unavailable, check session_show and wait for completed.
+* If an export fails, check the destination directory and whether overwrite
+  was explicitly allowed. Replacement can fail if the filesystem does not
+  support an atomic move.
+
+Direct stdio protocol check
+--------------------------
+
+An MCP client normally sends these messages automatically. For a manual
+check, run this command from the repository root and leave it running:
+
+  java -cp target/rocket-analysis-tool.jar rat.service.mcp.EmbeddedMcpStdioAdapter
+
+Enter each of the following as a single line, pressing Enter after each. Wait
+for the initialize response before sending the notification. Notifications
+do not receive a response.
+
+  {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"manual","version":"1"}}}
+  {"jsonrpc":"2.0","method":"notifications/initialized"}
+  {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+  {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"session_create","arguments":{}}}
+
+Each response is one JSON-RPC line on stdout; diagnostics go to stderr.
+For further tool calls use tools/call with a name and arguments as described
+above, and use the UUID in result.structuredContent.data.sessionId. Close
+stdin (Ctrl-D on Unix-like systems) or stop the process when finished.
