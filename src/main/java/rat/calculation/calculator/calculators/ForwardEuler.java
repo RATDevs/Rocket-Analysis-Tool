@@ -20,6 +20,8 @@ import rat.calculation.rocket.theta.ThetaList;
 @SuppressWarnings("serial")
 public class ForwardEuler extends TrajectoryCalculator {
 
+	private static final long serialVersionUID = 7736605478187399256L;
+
 	// Calculation time in [s].
 	public double tn;
 
@@ -83,6 +85,8 @@ public class ForwardEuler extends TrajectoryCalculator {
 
 	@Override
 	public void run() {
+		if (Thread.currentThread().isInterrupted())
+			throw new java.util.concurrent.CancellationException();
 		this.finished = false;
 		long start = System.currentTimeMillis(); // for run-time
 
@@ -148,6 +152,8 @@ public class ForwardEuler extends TrajectoryCalculator {
 				fluelMassFlow));
 		// abort conditions: hit ground or flight time to long
 		while (tn < inputData.getCancelTime() && WGS84_O.z >= 0.0) {
+			if (Thread.currentThread().isInterrupted())
+				throw new java.util.concurrent.CancellationException();
 			// theta and alpha
 			theta = rocket.getThetaModel()
 					.calculateOutput(thetaList, tn, gamma);

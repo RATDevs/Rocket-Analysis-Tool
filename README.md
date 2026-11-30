@@ -53,6 +53,11 @@ The executable JAR includes the language bundles and bundled runtime libraries. 
 The [session and shared service contract review](docs/session-service-contract.txt)
 records the planned MCP and CLI boundary, lifecycle, and compatibility decisions.
 These interfaces are not implemented yet.
+Both built-in calculators now check their worker thread's interrupt flag and
+abort with `CancellationException`. An internal execution primitive copies
+inputs and publishes immutable completed results; it is not yet wired into
+a session service. The GUI still starts calculations as before and does not
+provide a stop control, and there is not yet an MCP entry point.
 
 ## Bundled libraries
 
