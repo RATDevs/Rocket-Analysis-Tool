@@ -16,14 +16,28 @@ import org.junit.Test;
 
 import rat.calculation.calculator.TrajectoryCalculator;
 import rat.calculation.calculator.calculators.ForwardEuler;
+import rat.calculation.calculator.calculators.CalculatorTemplate;
 import rat.calculation.calculator.calculators.RungeKutta;
 import rat.calculation.rocket.Rocket;
+import rat.calculation.rocket.RocketStage;
+import rat.calculation.rocket.specificimpluse.models.NoSpecImpuGround;
+import rat.calculation.rocket.specificimpluse.models.NoSpecImpuVacuum;
 
 public class CalculatorCompatibilityTest {
     @Test
     public void calculatorSerialVersionsRemainCompatible() {
         assertEquals(7736605478187399256L, ObjectStreamClass.lookup(ForwardEuler.class).getSerialVersionUID());
         assertEquals(6881384685783346545L, ObjectStreamClass.lookup(RungeKutta.class).getSerialVersionUID());
+        assertEquals(-5041952065490941698L,
+                ObjectStreamClass.lookup(CalculatorTemplate.class).getSerialVersionUID());
+        assertEquals(1188198765669598412L,
+                ObjectStreamClass.lookup(Rocket.class).getSerialVersionUID());
+        assertEquals(1140852374775489959L,
+                ObjectStreamClass.lookup(RocketStage.class).getSerialVersionUID());
+        assertEquals(-1471878682524495637L,
+                ObjectStreamClass.lookup(NoSpecImpuGround.class).getSerialVersionUID());
+        assertEquals(4750890646099439519L,
+                ObjectStreamClass.lookup(NoSpecImpuVacuum.class).getSerialVersionUID());
     }
 
     @Test

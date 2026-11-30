@@ -21,6 +21,8 @@ import rat.calculation.rocket.specificimpluse.models.LinearImpulseInterpolation;
 @SuppressWarnings("serial")
 public class RocketStage implements Serializable {
 
+	private static final long serialVersionUID = 1140852374775489959L;
+
 	// Aero table as linked list for the stage.
 	private LinkedList<AeroDataList> aeroDataLists = new LinkedList<AeroDataList>();
 	// activ selected aeroDataList
@@ -289,7 +291,7 @@ public class RocketStage implements Serializable {
 		}
 		if (!convergenced) {
 			bullFailed = true;
-			System.out
+			System.err
 					.println("Bull constant calculation did not convergenced.");
 			return convergenced;
 		}

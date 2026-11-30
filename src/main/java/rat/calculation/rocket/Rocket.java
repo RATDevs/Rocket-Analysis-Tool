@@ -24,6 +24,8 @@ import rat.controller.updateObjects.FullRocketChange;
 @SuppressWarnings("serial")
 public class Rocket extends Observable implements Serializable {
 
+	private static final long serialVersionUID = 1188198765669598412L;
+
 	private LinkedList<RocketStage> stages;
 
 	private String name;
@@ -164,12 +166,12 @@ public class Rocket extends Observable implements Serializable {
 			rocketSeparationMass = rocketMass;
 
 			if (lastStageActive) {
-				System.out.println(time
+				System.err.println(time
 						+ " s; Stage separation done. Now in last stage "
 						+ (currentStageIndex + 1) + "; Rocket mass: "
 						+ rocketMass + " kg");
 			} else {
-				System.out.println(time
+				System.err.println(time
 						+ " s; Stage separation done. Now in stage "
 						+ (currentStageIndex + 1) + "; Rocket mass: "
 						+ rocketMass + " kg; Next separation at "

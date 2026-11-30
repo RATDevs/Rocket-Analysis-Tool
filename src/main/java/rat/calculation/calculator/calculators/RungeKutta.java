@@ -271,7 +271,7 @@ public class RungeKutta extends TrajectoryCalculator {
 		// System.out.println("BUMMMMM!"); // What sound makes a rocket?
 		// for run-time
 		long end = System.currentTimeMillis();
-		System.out.println(super.name + " calculation time: " + (end - start)
+		System.err.println(super.name + " calculation time: " + (end - start)
 				+ " ms");
 		this.finished = true;
 	}
