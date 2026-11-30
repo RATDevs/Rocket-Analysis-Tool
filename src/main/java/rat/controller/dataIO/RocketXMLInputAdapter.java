@@ -36,6 +36,13 @@ public class RocketXMLInputAdapter {
 	 * @return A Rocket-Object if successful, or null
 	 */
 	public static Rocket getRocketFromFile(String path) {
+		return getRocketFromFile(path, true);
+	}
+
+	/**
+	 * Service-side variant that leaves stdout reserved for its transport.
+	 */
+	public static Rocket getRocketFromFile(String path, boolean reportErrors) {
 
 		if (!isPathOk(path)) {
 			return null;
@@ -180,10 +187,12 @@ public class RocketXMLInputAdapter {
 			}
 
 		} catch (JDOMException e) {
-			System.out.println("[ERROR] XML-File seems not to mach our Format");
+			if (reportErrors)
+				System.out.println("[ERROR] XML-File seems not to mach our Format");
 			return null;
 		} catch (IOException e) {
-			System.out.println("[ERROR] IO-Operation failed");
+			if (reportErrors)
+				System.out.println("[ERROR] IO-Operation failed");
 			return null;
 		}
 

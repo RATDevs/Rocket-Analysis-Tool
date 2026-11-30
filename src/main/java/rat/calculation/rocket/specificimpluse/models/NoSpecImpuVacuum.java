@@ -12,6 +12,8 @@ import rat.calculation.rocket.specificimpluse.SpecificImpulseModel;
 @SuppressWarnings("serial")
 public class NoSpecImpuVacuum extends SpecificImpulseModel {
 
+	private static final long serialVersionUID = 4750890646099439519L;
+
 	public NoSpecImpuVacuum() {
 		super("SIP in vacuum NOT known");
 	}
@@ -22,7 +24,7 @@ public class NoSpecImpuVacuum extends SpecificImpulseModel {
 				* stage.getCharacteristicVeleocity() * p0
 				/ stage.getBurnChamPressure(0.0) / g0;
 		stage.setSpecImpuVacuum(specImpuVac);
-		System.out.println("Calculated vacuum ISP: " + specImpuVac);
+		System.err.println("Calculated vacuum ISP: " + specImpuVac);
 	}
 
 	@Override

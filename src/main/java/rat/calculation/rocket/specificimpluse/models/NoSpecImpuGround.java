@@ -12,6 +12,8 @@ import rat.calculation.rocket.specificimpluse.SpecificImpulseModel;
 @SuppressWarnings("serial")
 public class NoSpecImpuGround extends SpecificImpulseModel {
 
+	private static final long serialVersionUID = -1471878682524495637L;
+
 	public NoSpecImpuGround() {
 		super("SIP on ground NOT known");
 	}
@@ -22,7 +24,7 @@ public class NoSpecImpuGround extends SpecificImpulseModel {
 				* stage.getCharacteristicVeleocity() * p0
 				/ stage.getBurnChamPressure(0.0) / g0;
 		stage.setSpecImpuGround(specImpuGnd);
-		System.out.println("Calculated sea level ISP: " + specImpuGnd);
+		System.err.println("Calculated sea level ISP: " + specImpuGnd);
 	}
 
 	@Override

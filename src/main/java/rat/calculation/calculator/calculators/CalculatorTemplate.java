@@ -20,6 +20,8 @@ import rat.calculation.rocket.theta.ThetaList;
 @SuppressWarnings("serial")
 public class CalculatorTemplate extends TrajectoryCalculator {
 
+	private static final long serialVersionUID = -5041952065490941698L;
+
 	// ----------Calculation variables-----------//
 	// Calculation time in [s].
 	public double tn;
@@ -109,7 +111,7 @@ public class CalculatorTemplate extends TrajectoryCalculator {
 				fluelMassFlow));
 		// System.out.println("BUMMMMM!"); // What sound makes a rocket?
 		long end = System.currentTimeMillis();
-		System.out.println(super.name + " calculation time: " + (end - start)
+		System.err.println(super.name + " calculation time: " + (end - start)
 				+ " ms");
 		this.finished = true;
 	}

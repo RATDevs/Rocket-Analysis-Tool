@@ -24,6 +24,8 @@ import rat.calculation.rocket.theta.ThetaList;
 @SuppressWarnings("serial")
 public class RungeKutta extends TrajectoryCalculator {
 
+	private static final long serialVersionUID = 6881384685783346545L;
+
 	// ----------Calculation variables-----------//
 	// Calculation time in [s].
 	public double tn;
@@ -72,6 +74,8 @@ public class RungeKutta extends TrajectoryCalculator {
 
 	@Override
 	public void run() {
+		if (Thread.currentThread().isInterrupted())
+			throw new java.util.concurrent.CancellationException();
 		this.finished = false;
 		long start = System.currentTimeMillis(); // for run-time
 
@@ -142,6 +146,8 @@ public class RungeKutta extends TrajectoryCalculator {
 
 		// calculation loop
 		while (tn < inputData.getCancelTime() && InpVec.getValue(2) >= 0.0) {
+			if (Thread.currentThread().isInterrupted())
+				throw new java.util.concurrent.CancellationException();
 
 			// -- STEP 1
 			// Predictor: Forward-Euler
@@ -265,7 +271,7 @@ public class RungeKutta extends TrajectoryCalculator {
 		// System.out.println("BUMMMMM!"); // What sound makes a rocket?
 		// for run-time
 		long end = System.currentTimeMillis();
-		System.out.println(super.name + " calculation time: " + (end - start)
+		System.err.println(super.name + " calculation time: " + (end - start)
 				+ " ms");
 		this.finished = true;
 	}

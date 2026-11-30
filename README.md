@@ -51,8 +51,46 @@ java -jar target/rocket-analysis-tool.jar
 The executable JAR includes the language bundles and bundled runtime libraries. Run it with the repository root as the working directory so that mutable files continue to use `config/`, `Rockets/`, and `LastRun/`.
 
 The [session and shared service contract review](docs/session-service-contract.txt)
-records the planned MCP and CLI boundary, lifecycle, and compatibility decisions.
-These interfaces are not implemented yet.
+records the MCP and CLI boundary, lifecycle, and compatibility decisions.
+The embedded service owns process-local sessions; clients must keep its process
+alive for multi-call workflows. The GUI continues to use its existing project
+and tab workflow.
+
+## MCP Integration (Embedded)
+
+Build RAT with `mvn clean verify`, then configure an MCP-capable client to start
+the embedded stdio server from the repository root. For VS Code, save this as
+`.vscode/mcp.json` (adjust the JAR path if the project is elsewhere):
+
+```json
+{
+  "servers": {
+    "rocket-analysis-tool": {
+      "type": "stdio",
+      "command": "java",
+      "args": [
+        "-cp",
+        "${workspaceFolder}/target/rocket-analysis-tool.jar",
+        "rat.service.mcp.EmbeddedMcpStdioAdapter"
+      ],
+      "cwd": "${workspaceFolder}"
+    }
+  }
+}
+```
+
+The adapter implements MCP `initialize`, `tools/list`, and `tools/call` over
+newline-delimited JSON-RPC on stdin/stdout. It exposes session creation,
+trusted local project loading, parameter updates, asynchronous simulation
+run/stop, result paging, and JSON/CSV export. Keep the server process alive
+between calls: session IDs are UUIDs owned only by that process. Calculation
+diagnostics go to stderr; stdout is reserved for MCP JSON-RPC messages.
+`session_load` accepts only trusted local legacy project files and applies a
+restrictive Java deserialization filter. Do not load files from untrusted
+sources.
+
+For a step-by-step workflow, tool reference, and troubleshooting, see the
+[MCP adapter user guide](docs/mcp-adapter-guide.txt).
 
 ## Bundled libraries
 
